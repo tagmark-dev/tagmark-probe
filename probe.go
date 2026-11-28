@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,7 +119,13 @@ func ParseRoutes(text string, getenv func(string) string) ([]Route, error) {
 		if !nameRE.MatchString(f[2]) {
 			return nil, bad("the third field is the name of a variable, such as ANTHROPIC_API_KEY, not the key itself")
 		}
-		r := Route{BaseURL: u.Scheme + "://" + u.Host, Model: f[1], KeyEnv: f[2], Key: getenv(f[2])}
+		// The route's name leaves out the scheme's own port, so that a URL
+		// written with :443 is the route sessions report without it.
+		host := u.Host
+		if u.Port() == map[string]string{"https": "443", "http": "80"}[u.Scheme] {
+			host = strings.TrimSuffix(host, ":"+u.Port())
+		}
+		r := Route{BaseURL: u.Scheme + "://" + host, Model: f[1], KeyEnv: f[2], Key: getenv(f[2])}
 		if r.Key == "" {
 			return nil, bad("the variable " + f[2] + " is empty; pass the secret to the step in env")
 		}
@@ -132,9 +139,9 @@ func ParseRoutes(text string, getenv func(string) string) ([]Route, error) {
 		if u.Hostname() == "api.anthropic.com" {
 			r.Provider = "anthropic"
 		}
-		u.Path = strings.TrimRight(u.Path, "/") + "/v1/messages"
-		u.RawPath = ""
-		r.Endpoint = u.String()
+		// JoinPath keeps the path as it was written: an encoded slash in a
+		// tenant segment stays encoded.
+		r.Endpoint = u.JoinPath("v1", "messages").String()
 		// Fieldmark knows a route by scheme, host and port, so two lines
 		// for one host would be one route probed twice.
 		if seen[r.BaseURL] {
@@ -232,14 +239,9 @@ func fieldmark(ctx context.Context, hc *http.Client, cfg Config, path string, in
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		json.Unmarshal(b, &e)
-		if len(e.Error) > 200 {
-			e.Error = e.Error[:200]
-		}
-		return fmt.Errorf("Fieldmark answered %d %s", resp.StatusCode, e.Error)
+		// The status alone. Whatever answered may not be Fieldmark, and its
+		// text could repeat a header or a path into the CI log.
+		return fmt.Errorf("Fieldmark answered %d", resp.StatusCode)
 	}
 	if err := json.Unmarshal(b, out); err != nil {
 		return errors.New("Fieldmark's answer could not be read")
@@ -343,6 +345,14 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 		}
 		left, reported = ans.Unprobed, true
 	}
+	// Each answer was made before the later routes had a canary, and a later
+	// route's report may have failed: a listed route is never "not in this
+	// run". What went wrong with it is on its own line above.
+	listed := map[string]bool{}
+	for _, r := range cfg.Routes {
+		listed[r.BaseURL] = true
+	}
+	left = slices.DeleteFunc(left, func(u unprobed) bool { return listed[u.BaseURL] })
 	if reported && len(left) > 0 {
 		fmt.Fprintf(out, "\nNot probed: %d route(s) your agent sessions used in the last 90 days are not in this run:\n", len(left))
 		for _, u := range left {

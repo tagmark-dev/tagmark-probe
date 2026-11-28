@@ -262,3 +262,58 @@ func TestProbeTestErrors(t *testing.T) {
 		t.Error("the probe followed a redirect and sent the key to another address")
 	}
 }
+
+// A route is named as sessions name it: without the scheme's own port. The
+// request still goes to the path as it was written.
+func TestParseRoutesNamesAndPaths(t *testing.T) {
+	routes, err := ParseRoutes("https://gw.example.com:443/t/abc%2Fdef/anthropic/ m A_KEY", env(map[string]string{"A_KEY": modelKey}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := routes[0]; r.BaseURL != "https://gw.example.com" || r.Endpoint != "https://gw.example.com:443/t/abc%2Fdef/anthropic/v1/messages" {
+		t.Errorf("route is %q, sent to a path ending %q", r.BaseURL, r.Endpoint[len(r.Endpoint)-30:])
+	}
+	if _, err := ParseRoutes("https://gw.example.com:443/a m A_KEY\nhttps://gw.example.com/b m A_KEY", env(map[string]string{"A_KEY": modelKey})); err == nil {
+		t.Error("one host with and without its default port was taken as two routes")
+	}
+}
+
+// Whatever answers at the API address, its text stays out of the log, and a
+// listed route is never called "not in this run".
+func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
+	var route *httptest.Server
+	mints := 0
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/canaries" && mints == 0:
+			mints++
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"id":"11111111-2222-3333-4444-555555555555","url":"`+canaryURL+`"}`)
+		case r.URL.Path == "/v1/canaries":
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":"echo of /tenant/s3cret"}`)
+		default:
+			// The first route's answer, made before the second had a canary.
+			io.WriteString(w, `{"unprobed_routes":[{"provider":"custom","base_url":"https://second.example"},{"provider":"custom","base_url":"https://other.example"}]}`)
+		}
+	}))
+	route = httptest.NewServer((&fakes{}).route())
+	t.Cleanup(api.Close)
+	t.Cleanup(route.Close)
+	cfg := Config{API: api.URL, APIKey: fieldmarkKey, Timeout: 5 * time.Second, Routes: []Route{
+		{BaseURL: "http://first.example", Provider: "custom", Model: "m", KeyEnv: "A_KEY", Key: modelKey, Endpoint: route.URL + "/v1/messages"},
+		{BaseURL: "https://second.example", Provider: "custom", Model: "m", KeyEnv: "A_KEY", Key: modelKey, Endpoint: route.URL + "/v1/messages"},
+	}}
+	var buf bytes.Buffer
+	if run(context.Background(), cfg, &buf) {
+		t.Error("a run with a failed mint succeeded")
+	}
+	out := buf.String()
+	if strings.Contains(out, "s3cret") || strings.Contains(out, "echo") {
+		t.Errorf("the log holds the server's text:\n%s", out)
+	}
+	_, list, _ := strings.Cut(out, "Not probed:")
+	if strings.Contains(list, "second.example") || !strings.Contains(list, "other.example") {
+		t.Errorf("the closing list:\n%s", list)
+	}
+}
