@@ -1,0 +1,30 @@
+name: Fieldmark route probe
+description: Send one canary through each model route your agents use, with your own key, and let Fieldmark alert if it is ever used.
+inputs:
+  api-url:
+    description: The https address of the Fieldmark API.
+    required: true
+  routes:
+    description: >-
+      One route per line: "<base URL> <model> <name of the env variable holding the key> [bearer]".
+      The base URL is what ANTHROPIC_BASE_URL would be for the route. The key itself never goes here.
+    required: true
+  max-requests:
+    description: The most model requests one run may send. A run with more routes than this sends nothing and fails.
+    required: false
+    default: "10"
+runs:
+  using: composite
+  steps:
+    # The runner's own Go builds the probe: no other action runs in a job
+    # that holds the keys. The probe has no dependencies to download.
+    - name: Probe routes
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        GOWORK: "off"
+        GOFLAGS: -mod=readonly
+        FIELDMARK_API_URL: ${{ inputs.api-url }}
+        FIELDMARK_PROBE_ROUTES: ${{ inputs.routes }}
+        FIELDMARK_PROBE_MAX_REQUESTS: ${{ inputs.max-requests }}
+      run: go run .
