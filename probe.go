@@ -61,9 +61,11 @@ type Config struct {
 }
 
 var (
-	hostRE  = regexp.MustCompile(`^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:[0-9]{1,5})?$`)
-	nameRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$`)
+	hostRE = regexp.MustCompile(`^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:[0-9]{1,5})?$`)
+	nameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// A provider as the service names one.
+	providerRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
+	modelRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$`)
 )
 
 // endpoint checks a URL the probe will send a key to. Only https, except
@@ -127,7 +129,9 @@ func ParseRoutes(text string, getenv func(string) string) ([]Route, error) {
 		}
 		r := Route{BaseURL: u.Scheme + "://" + host, Model: f[1], KeyEnv: f[2], Key: getenv(f[2])}
 		if r.Key == "" {
-			return nil, bad("the variable " + f[2] + " is empty; pass the secret to the step in env")
+			// Never the field itself: a key pasted here, made of the
+			// characters a name can have, gets this far.
+			return nil, bad("the variable named in the third field is empty or not set; put the variable's name there, not the key, and pass the secret to the step in env")
 		}
 		if len(f) == 4 {
 			if f[3] != "bearer" {
@@ -355,8 +359,20 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 	left = slices.DeleteFunc(left, func(u unprobed) bool { return listed[u.BaseURL] })
 	if reported && len(left) > 0 {
 		fmt.Fprintf(out, "\nNot probed: %d route(s) your agent sessions used in the last 90 days are not in this run:\n", len(left))
+		// The names come from the service. A CI log is not a place to trust
+		// them: only a plain scheme://host[:port] is printed, so a name that
+		// kept a credential, path or query is counted and not shown.
+		hidden := 0
 		for _, u := range left {
+			scheme, host, found := strings.Cut(u.BaseURL, "://")
+			if !found || !nameRE.MatchString(scheme) || !hostRE.MatchString(host) || !providerRE.MatchString(u.Provider) {
+				hidden++
+				continue
+			}
 			fmt.Fprintf(out, "  %s (%s)\n", u.BaseURL, u.Provider)
+		}
+		if hidden > 0 {
+			fmt.Fprintf(out, "  %d more, whose name is not a plain address; see the Fieldmark page\n", hidden)
 		}
 		fmt.Fprintln(out, "Add the ones that speak the Anthropic Messages API to `routes`. Others (Bedrock, Vertex, Foundry) cannot be probed yet.")
 	}

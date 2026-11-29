@@ -294,7 +294,7 @@ func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
 			io.WriteString(w, `{"error":"echo of /tenant/s3cret"}`)
 		default:
 			// The first route's answer, made before the second had a canary.
-			io.WriteString(w, `{"unprobed_routes":[{"provider":"custom","base_url":"https://second.example"},{"provider":"custom","base_url":"https://other.example"}]}`)
+			io.WriteString(w, `{"unprobed_routes":[{"provider":"custom","base_url":"https://second.example"},{"provider":"custom","base_url":"https://other.example"},{"provider":"custom","base_url":"https://user:gw-s3cret@old.example/tenant?key=gw-s3cret"},{"provider":"gw-s3cret key","base_url":"https://fine.example"}]}`)
 		}
 	}))
 	route = httptest.NewServer((&fakes{}).route())
@@ -315,5 +315,26 @@ func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
 	_, list, _ := strings.Cut(out, "Not probed:")
 	if strings.Contains(list, "second.example") || !strings.Contains(list, "other.example") {
 		t.Errorf("the closing list:\n%s", list)
+	}
+	// A name an older service stored with a gateway credential in it is
+	// counted, never printed.
+	if strings.Contains(out, "gw-s3cret") || strings.Contains(out, "old.example") || !strings.Contains(list, "2 more") {
+		t.Errorf("the closing list shows a name that is not a plain address:\n%s", list)
+	}
+}
+
+// A key pasted where the variable's name belongs can pass for a name. The
+// error must say which line and field, and never show what was written.
+func TestParseRoutesNeverEchoesTheKeyField(t *testing.T) {
+	pasted := "sk_ant_api03_AbCdEf0123456789_pasted_by_mistake"
+	_, err := ParseRoutes("https://gateway.example claude-haiku-4-5 "+pasted, func(string) string { return "" })
+	if err == nil {
+		t.Fatal("a route whose key variable is not set must be refused")
+	}
+	if strings.Contains(err.Error(), pasted) {
+		t.Fatal("the error shows the third field, which can be a key")
+	}
+	if !strings.Contains(err.Error(), "line 1") || !strings.Contains(err.Error(), "third field") {
+		t.Fatalf("the error does not name the line and the field: %v", err)
 	}
 }
