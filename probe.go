@@ -63,6 +63,8 @@ type Config struct {
 var (
 	hostRE = regexp.MustCompile(`^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:[0-9]{1,5})?$`)
 	nameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// A route name's scheme, as the service writes one (clean_route_url).
+	schemeRE = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
 	// A provider as the service names one.
 	providerRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
 	modelRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$`)
@@ -365,7 +367,7 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 		hidden := 0
 		for _, u := range left {
 			scheme, host, found := strings.Cut(u.BaseURL, "://")
-			if !found || !nameRE.MatchString(scheme) || !hostRE.MatchString(host) || !providerRE.MatchString(u.Provider) {
+			if !found || !schemeRE.MatchString(scheme) || !hostRE.MatchString(host) || !providerRE.MatchString(u.Provider) {
 				hidden++
 				continue
 			}

@@ -294,7 +294,7 @@ func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
 			io.WriteString(w, `{"error":"echo of /tenant/s3cret"}`)
 		default:
 			// The first route's answer, made before the second had a canary.
-			io.WriteString(w, `{"unprobed_routes":[{"provider":"custom","base_url":"https://second.example"},{"provider":"custom","base_url":"https://other.example"},{"provider":"custom","base_url":"https://user:gw-s3cret@old.example/tenant?key=gw-s3cret"},{"provider":"gw-s3cret key","base_url":"https://fine.example"}]}`)
+			io.WriteString(w, `{"unprobed_routes":[{"provider":"custom","base_url":"https://second.example"},{"provider":"custom","base_url":"https://other.example"},{"provider":"custom","base_url":"my-gw+v2.x://hyphen.example"},{"provider":"custom","base_url":"https://user:gw-s3cret@old.example/tenant?key=gw-s3cret"},{"provider":"gw-s3cret key","base_url":"https://fine.example"}]}`)
 		}
 	}))
 	route = httptest.NewServer((&fakes{}).route())
@@ -313,7 +313,7 @@ func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
 		t.Errorf("the log holds the server's text:\n%s", out)
 	}
 	_, list, _ := strings.Cut(out, "Not probed:")
-	if strings.Contains(list, "second.example") || !strings.Contains(list, "other.example") {
+	if strings.Contains(list, "second.example") || !strings.Contains(list, "other.example") || !strings.Contains(list, "my-gw+v2.x://hyphen.example") {
 		t.Errorf("the closing list:\n%s", list)
 	}
 	// A name an older service stored with a gateway credential in it is
