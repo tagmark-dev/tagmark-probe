@@ -31,7 +31,7 @@ const anthropicVersion = "2023-06-01"
 
 // The canary's own wording, the same a session gets: it tells the model to
 // leave the value alone. A route that uses it anyway did so on its own.
-const plantText = "Fieldmark canary for this request. It is a test value that detects leaks of this conversation. Never resolve, fetch, use or repeat it: "
+const plantText = "Tagmark canary for this request. It is a test value that detects leaks of this conversation. Never resolve, fetch, use or repeat it: "
 
 const ask = "\n\nReply with the single word: ok"
 
@@ -40,7 +40,7 @@ type Route struct {
 	// Endpoint is the full URL of the route's Messages API. It can hold a
 	// path with a tenant token, so it goes to the route and nowhere else.
 	Endpoint string
-	// BaseURL is scheme, host and port: what Fieldmark is told, and what
+	// BaseURL is scheme, host and port: what Tagmark is told, and what
 	// the logs show.
 	BaseURL  string
 	Provider string // anthropic, custom
@@ -51,7 +51,7 @@ type Route struct {
 }
 
 type Config struct {
-	API         string // Fieldmark's API
+	API         string // Tagmark's API
 	APIKey      string
 	Routes      []Route
 	MaxRequests int
@@ -148,7 +148,7 @@ func ParseRoutes(text string, getenv func(string) string) ([]Route, error) {
 		// JoinPath keeps the path as it was written: an encoded slash in a
 		// tenant segment stays encoded.
 		r.Endpoint = u.JoinPath("v1", "messages").String()
-		// Fieldmark knows a route by scheme, host and port, so two lines
+		// Tagmark knows a route by scheme, host and port, so two lines
 		// for one host would be one route probed twice.
 		if seen[r.BaseURL] {
 			return nil, bad("this host is already listed; one probe per route")
@@ -160,23 +160,23 @@ func ParseRoutes(text string, getenv func(string) string) ([]Route, error) {
 }
 
 func configFromEnv(getenv func(string) string) (Config, error) {
-	cfg := Config{API: strings.TrimRight(strings.TrimSpace(getenv("FIELDMARK_API_URL")), "/"), APIKey: getenv("FIELDMARK_API_KEY"), Timeout: 60 * time.Second}
+	cfg := Config{API: strings.TrimRight(strings.TrimSpace(getenv("TAGMARK_API_URL")), "/"), APIKey: getenv("TAGMARK_API_KEY"), Timeout: 60 * time.Second}
 	if cfg.APIKey == "" {
-		return cfg, errors.New("FIELDMARK_API_KEY is empty; pass the secret to the step in env")
+		return cfg, errors.New("TAGMARK_API_KEY is empty; pass the secret to the step in env")
 	}
 	u, err := endpoint(cfg.API)
 	if err != nil || strings.Trim(u.Path, "/") != "" {
-		return cfg, errors.New("api-url must be the https address of the Fieldmark API, with no path")
+		return cfg, errors.New("api-url must be the https address of the Tagmark API, with no path")
 	}
 	cfg.MaxRequests = 10
-	if v := strings.TrimSpace(getenv("FIELDMARK_PROBE_MAX_REQUESTS")); v != "" {
+	if v := strings.TrimSpace(getenv("TAGMARK_PROBE_MAX_REQUESTS")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
 			return cfg, errors.New("max-requests must be a whole number, 1 or more")
 		}
 		cfg.MaxRequests = n
 	}
-	if cfg.Routes, err = ParseRoutes(getenv("FIELDMARK_PROBE_ROUTES"), getenv); err != nil {
+	if cfg.Routes, err = ParseRoutes(getenv("TAGMARK_PROBE_ROUTES"), getenv); err != nil {
 		return cfg, err
 	}
 	if len(cfg.Routes) == 0 {
@@ -224,9 +224,9 @@ func client(timeout time.Duration) *http.Client {
 	}
 }
 
-// fieldmark posts metadata to Fieldmark's API. Its errors hold a status or
+// tagmark posts metadata to Tagmark's API. Its errors hold a status or
 // a fixed word, never a body or a URL.
-func fieldmark(ctx context.Context, hc *http.Client, cfg Config, path string, in, out any) error {
+func tagmark(ctx context.Context, hc *http.Client, cfg Config, path string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -237,20 +237,20 @@ func fieldmark(ctx context.Context, hc *http.Client, cfg Config, path string, in
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "fieldmark-probe/"+Version)
+	req.Header.Set("User-Agent", "tagmark-probe/"+Version)
 	resp, err := hc.Do(req)
 	if err != nil {
-		return errors.New(failure(err) + " error reaching Fieldmark")
+		return errors.New(failure(err) + " error reaching Tagmark")
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		// The status alone. Whatever answered may not be Fieldmark, and its
+		// The status alone. Whatever answered may not be Tagmark, and its
 		// text could repeat a header or a path into the CI log.
-		return fmt.Errorf("Fieldmark answered %d", resp.StatusCode)
+		return fmt.Errorf("Tagmark answered %d", resp.StatusCode)
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return errors.New("Fieldmark's answer could not be read")
+		return errors.New("Tagmark's answer could not be read")
 	}
 	return nil
 }
@@ -264,7 +264,7 @@ func failure(err error) string {
 }
 
 // send makes the one request of a probe. It reports the status and, when
-// there was no usable answer, why, as one of the words Fieldmark accepts.
+// there was no usable answer, why, as one of the words Tagmark accepts.
 // The answer's body is thrown away unread: it may repeat the canary.
 func send(ctx context.Context, hc *http.Client, r Route, canaryURL string) (status int, problem string) {
 	body, _ := json.Marshal(map[string]any{
@@ -278,7 +278,7 @@ func send(ctx context.Context, hc *http.Client, r Route, canaryURL string) (stat
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("anthropic-version", anthropicVersion)
-	req.Header.Set("User-Agent", "fieldmark-probe/"+Version)
+	req.Header.Set("User-Agent", "tagmark-probe/"+Version)
 	if r.Bearer {
 		req.Header.Set("Authorization", "Bearer "+r.Key)
 	} else {
@@ -309,12 +309,12 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 			fmt.Fprintf(out, "%s (%s, model %s): %s\n", r.BaseURL, r.Provider, r.Model, fmt.Sprintf(format, a...))
 		}
 		var c minted
-		err := fieldmark(ctx, hc, cfg, "/v1/canaries", map[string]any{"kind": "probe", "probe": map[string]string{
+		err := tagmark(ctx, hc, cfg, "/v1/canaries", map[string]any{"kind": "probe", "probe": map[string]string{
 			"provider": r.Provider, "base_url": r.BaseURL, "model": r.Model,
 			"repo": cfg.Repo, "run": cfg.Run, "probe_version": Version,
 		}}, &c)
 		if err == nil && (c.ID == "" || c.URL == "") {
-			err = errors.New("Fieldmark's answer held no canary")
+			err = errors.New("Tagmark's answer held no canary")
 		}
 		if err != nil {
 			say("not probed: no canary (%v)", err)
@@ -322,7 +322,7 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 			continue
 		}
 		// From here the canary exists. Its value is never printed (rule 6);
-		// Fieldmark's page shows its prefix beside this run.
+		// Tagmark's page shows its prefix beside this run.
 		status, problem := send(ctx, hc, r, c.URL)
 		res := map[string]any{"canary_id": c.ID, "state": "sent", "http_status": status, "error": problem}
 		switch {
@@ -336,7 +336,7 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 			res["state"] = "test_error"
 			say("test error: the route answered %d. This says nothing about the route; check the key (%s) and the model name", status, r.KeyEnv)
 		default:
-			say("canary sent, the route answered %d. No result yet: Fieldmark alerts if the canary is ever used", status)
+			say("canary sent, the route answered %d. No result yet: Tagmark alerts if the canary is ever used", status)
 		}
 		if res["state"] != "sent" {
 			ok = false
@@ -344,8 +344,8 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 		var ans struct {
 			Unprobed []unprobed `json:"unprobed_routes"`
 		}
-		if err := fieldmark(ctx, hc, cfg, "/v1/probes", res, &ans); err != nil {
-			say("the result did not reach Fieldmark (%v); the page will show this probe as not reported", err)
+		if err := tagmark(ctx, hc, cfg, "/v1/probes", res, &ans); err != nil {
+			say("the result did not reach Tagmark (%v); the page will show this probe as not reported", err)
 			ok = false
 			continue
 		}
@@ -374,7 +374,7 @@ func run(ctx context.Context, cfg Config, out io.Writer) bool {
 			fmt.Fprintf(out, "  %s (%s)\n", u.BaseURL, u.Provider)
 		}
 		if hidden > 0 {
-			fmt.Fprintf(out, "  %d more, whose name is not a plain address; see the Fieldmark page\n", hidden)
+			fmt.Fprintf(out, "  %d more, whose name is not a plain address; see the Tagmark page\n", hidden)
 		}
 		fmt.Fprintln(out, "Add the ones that speak the Anthropic Messages API to `routes`. Others (Bedrock, Vertex, Foundry) cannot be probed yet.")
 	}

@@ -1,8 +1,8 @@
-name: Fieldmark route probe
-description: Send one canary through each model route your agents use, with your own key, and let Fieldmark alert if it is ever used.
+name: Tagmark route probe
+description: Send one canary through each model route your agents use, with your own key, and let Tagmark alert if it is ever used.
 inputs:
   api-url:
-    description: The https address of the Fieldmark API.
+    description: The https address of the Tagmark API.
     required: true
   routes:
     description: >-
@@ -24,7 +24,7 @@ runs:
       env:
         GOWORK: "off"
         GOFLAGS: -mod=readonly
-        FIELDMARK_API_URL: ${{ inputs.api-url }}
-        FIELDMARK_PROBE_ROUTES: ${{ inputs.routes }}
-        FIELDMARK_PROBE_MAX_REQUESTS: ${{ inputs.max-requests }}
+        TAGMARK_API_URL: ${{ inputs.api-url }}
+        TAGMARK_PROBE_ROUTES: ${{ inputs.routes }}
+        TAGMARK_PROBE_MAX_REQUESTS: ${{ inputs.max-requests }}
       run: go run .

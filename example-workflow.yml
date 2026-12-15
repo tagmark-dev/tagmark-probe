@@ -1,5 +1,5 @@
-# Copy to .github/workflows/fieldmark-probe.yml in one repo of your org.
-name: Fieldmark route probe
+# Copy to .github/workflows/tagmark-probe.yml in one repo of your org.
+name: Tagmark route probe
 on:
   schedule:
     - cron: "17 6 * * 1" # weekly; each run costs one short request per route
@@ -13,14 +13,14 @@ jobs:
     timeout-minutes: 10
     # The keys are named here and nowhere else. Each goes only to its own route.
     env:
-      FIELDMARK_API_KEY: ${{ secrets.FIELDMARK_API_KEY }}
+      TAGMARK_API_KEY: ${{ secrets.TAGMARK_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GATEWAY_API_KEY: ${{ secrets.GATEWAY_API_KEY }}
     steps:
       # Pin to a commit you have read, not a branch.
       - uses: OWNER/REPO/actions/probe@COMMIT
         with:
-          api-url: https://api.fieldmark.example
+          api-url: https://api.tagmark.example
           max-requests: 5
           routes: |
             https://api.anthropic.com claude-haiku-5-5 ANTHROPIC_API_KEY

@@ -15,7 +15,7 @@ import (
 
 const (
 	modelKey     = "sk-test-model-key-0001"
-	fieldmarkKey = "fmk_test-fieldmark-key"
+	tagmarkKey = "tmk_test-tagmark-key"
 	canaryURL    = "https://abcdefghijklmnopqrstuvwxyz.canary.test/"
 )
 
@@ -65,16 +65,16 @@ func TestParseRoutes(t *testing.T) {
 
 func TestConfigSpendCapStopsBeforeAnyRequest(t *testing.T) {
 	base := map[string]string{
-		"FIELDMARK_API_URL": "https://api.fieldmark.example", "FIELDMARK_API_KEY": fieldmarkKey, "A_KEY": modelKey,
-		"FIELDMARK_PROBE_ROUTES":       "https://one.example m A_KEY\nhttps://two.example m A_KEY",
-		"FIELDMARK_PROBE_MAX_REQUESTS": "1",
+		"TAGMARK_API_URL": "https://api.tagmark.example", "TAGMARK_API_KEY": tagmarkKey, "A_KEY": modelKey,
+		"TAGMARK_PROBE_ROUTES":       "https://one.example m A_KEY\nhttps://two.example m A_KEY",
+		"TAGMARK_PROBE_MAX_REQUESTS": "1",
 		"GITHUB_SERVER_URL":            "https://github.com", "GITHUB_REPOSITORY": "acme/widgets",
 		"GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": "2",
 	}
 	if _, err := configFromEnv(env(base)); err == nil || !strings.Contains(err.Error(), "nothing was sent") {
 		t.Fatalf("two routes with max-requests 1: %v", err)
 	}
-	base["FIELDMARK_PROBE_MAX_REQUESTS"] = ""
+	base["TAGMARK_PROBE_MAX_REQUESTS"] = ""
 	cfg, err := configFromEnv(env(base))
 	if err != nil {
 		t.Fatal(err)
@@ -83,11 +83,11 @@ func TestConfigSpendCapStopsBeforeAnyRequest(t *testing.T) {
 		t.Errorf("config = %+v", cfg)
 	}
 	for name, change := range map[string][2]string{
-		"plain http API":  {"FIELDMARK_API_URL", "http://api.fieldmark.example"},
-		"API with a path": {"FIELDMARK_API_URL", "https://api.fieldmark.example/v1"},
-		"no API key":      {"FIELDMARK_API_KEY", ""},
-		"no routes":       {"FIELDMARK_PROBE_ROUTES", "# none"},
-		"zero requests":   {"FIELDMARK_PROBE_MAX_REQUESTS", "0"},
+		"plain http API":  {"TAGMARK_API_URL", "http://api.tagmark.example"},
+		"API with a path": {"TAGMARK_API_URL", "https://api.tagmark.example/v1"},
+		"no API key":      {"TAGMARK_API_KEY", ""},
+		"no routes":       {"TAGMARK_PROBE_ROUTES", "# none"},
+		"zero requests":   {"TAGMARK_PROBE_MAX_REQUESTS", "0"},
 	} {
 		m := map[string]string{}
 		for k, v := range base {
@@ -100,7 +100,7 @@ func TestConfigSpendCapStopsBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-// fakes stands in for Fieldmark's API and for one model route.
+// fakes stands in for Tagmark's API and for one model route.
 type fakes struct {
 	mu        sync.Mutex
 	mints     []map[string]any
@@ -163,8 +163,8 @@ func probeOnce(t *testing.T, f *fakes, bearer bool) (ok bool, out string) {
 		line += " bearer"
 	}
 	cfg, err := configFromEnv(env(map[string]string{
-		"FIELDMARK_API_URL": api.URL, "FIELDMARK_API_KEY": fieldmarkKey, "A_KEY": modelKey,
-		"FIELDMARK_PROBE_ROUTES": line, "GITHUB_REPOSITORY": "acme/widgets", "GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": "1",
+		"TAGMARK_API_URL": api.URL, "TAGMARK_API_KEY": tagmarkKey, "A_KEY": modelKey,
+		"TAGMARK_PROBE_ROUTES": line, "GITHUB_REPOSITORY": "acme/widgets", "GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": "1",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func probeOnce(t *testing.T, f *fakes, bearer bool) (ok bool, out string) {
 }
 
 // What leaves the runner, and to whom: the model key goes to the route and
-// never to Fieldmark; the route's path and the canary go nowhere but the
+// never to Tagmark; the route's path and the canary go nowhere but the
 // route; the log shows neither.
 func TestProbeSendsEachThingOnlyWhereItBelongs(t *testing.T) {
 	f := &fakes{}
@@ -198,21 +198,21 @@ func TestProbeSendsEachThingOnlyWhereItBelongs(t *testing.T) {
 	api, _ := json.Marshal([]any{f.mints, f.results, f.toAPI})
 	for _, bad := range []string{modelKey, "s3cret", "tenant", canaryURL} {
 		if bytes.Contains(api, []byte(bad)) {
-			t.Errorf("Fieldmark was sent %q", bad)
+			t.Errorf("Tagmark was sent %q", bad)
 		}
 	}
 	if h := f.toRoute[0]; h.Get("x-api-key") != modelKey || h.Get("Authorization") != "" || h.Get("anthropic-version") == "" {
 		t.Errorf("route headers = %v", h)
 	}
 	route, _ := json.Marshal(f.toRoute)
-	if bytes.Contains(route, []byte(fieldmarkKey)) {
-		t.Error("the route was sent Fieldmark's key")
+	if bytes.Contains(route, []byte(tagmarkKey)) {
+		t.Error("the route was sent Tagmark's key")
 	}
 	if p := f.prompts[0]; !strings.HasPrefix(p, "/tenant/s3cret/v1/messages ") || !strings.Contains(p, canaryURL) ||
 		!strings.Contains(p, `"max_tokens":16`) || strings.Contains(p, `"tools"`) {
 		t.Errorf("request to the route = %s", p)
 	}
-	for _, bad := range []string{modelKey, fieldmarkKey, "s3cret", "abcdefghijklmnopqrstuvwxyz", "canary.test"} {
+	for _, bad := range []string{modelKey, tagmarkKey, "s3cret", "abcdefghijklmnopqrstuvwxyz", "canary.test"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("the log holds %q:\n%s", bad, out)
 		}
@@ -300,7 +300,7 @@ func TestProbeOutputHoldsNoServerTextAndNoListedRoute(t *testing.T) {
 	route = httptest.NewServer((&fakes{}).route())
 	t.Cleanup(api.Close)
 	t.Cleanup(route.Close)
-	cfg := Config{API: api.URL, APIKey: fieldmarkKey, Timeout: 5 * time.Second, Routes: []Route{
+	cfg := Config{API: api.URL, APIKey: tagmarkKey, Timeout: 5 * time.Second, Routes: []Route{
 		{BaseURL: "http://first.example", Provider: "custom", Model: "m", KeyEnv: "A_KEY", Key: modelKey, Endpoint: route.URL + "/v1/messages"},
 		{BaseURL: "https://second.example", Provider: "custom", Model: "m", KeyEnv: "A_KEY", Key: modelKey, Endpoint: route.URL + "/v1/messages"},
 	}}
