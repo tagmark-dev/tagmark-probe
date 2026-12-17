@@ -39,13 +39,19 @@ One short request per route per run. `max-requests` (default 10) is a hard cap: 
 
 ## Setup
 
-See `example-workflow.yml`. Each route line is:
+See [example-workflow.yml](example-workflow.yml). Pin `tagmark-dev/tagmark-probe` to a full commit SHA you have reviewed, point `api-url` at `https://app.tagmark.dev` (for the Tagmark hosted beta), and list each route as:
 
 ```
 <base URL> <model> <name of the env variable holding the key> [bearer]
 ```
 
 The base URL is what you would set `ANTHROPIC_BASE_URL` to. Add `bearer` for a gateway that takes the key as `Authorization: Bearer`; the default is `x-api-key`. Put the keys in the job's `env` from secrets. `TAGMARK_API_KEY` is a Tagmark client key (`tmk_…`).
+
+You can verify all guarantees locally with zero external dependencies:
+
+```sh
+go test -race -count=1 ./...
+```
 
 ## Limits
 

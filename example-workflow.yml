@@ -17,11 +17,11 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GATEWAY_API_KEY: ${{ secrets.GATEWAY_API_KEY }}
     steps:
-      # Pin to a commit you have read, not a branch.
-      - uses: OWNER/REPO/actions/probe@COMMIT
+      # Pin to a full commit SHA you have read, not a branch or floating tag.
+      - uses: tagmark-dev/tagmark-probe@REPLACE_WITH_COMMIT_SHA
         with:
-          api-url: https://api.tagmark.example
+          api-url: https://app.tagmark.dev
           max-requests: 5
           routes: |
-            https://api.anthropic.com claude-haiku-5-5 ANTHROPIC_API_KEY
-            https://gateway.example.com/anthropic claude-haiku-5-5 GATEWAY_API_KEY bearer
+            https://api.anthropic.com claude-haiku-4-5 ANTHROPIC_API_KEY
+            https://gateway.example.com/anthropic claude-haiku-4-5 GATEWAY_API_KEY bearer
